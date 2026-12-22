@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lật Mảnh Ghép - Khởi Động KHTN 7</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts hỗ trợ tiếng Việt rõ nét -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+
+  <style>
+    * {
+      box-sizing: border-box;
+      font-family: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    body {
+      background: linear-gradient(135deg, #e0f7fa 0%, #e8f5e9 50%, #fffde7 100%);
+      min-height: 100vh;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    /* Hiệu ứng mảnh ghép 3D */
+    .puzzle-tile {
+      transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1),
+                  box-shadow 0.3s ease,
+                  opacity 0.55s ease;
+      transform-style: preserve-3d;
+      cursor: pointer;
+    }
+
+    .puzzle-tile:hover:not(.opened) {
+      transform: translateY(-4px) scale(1.02);
+      z-index: 20;
+      box-shadow: 0 14px 28px -6px rgba(0, 0, 0, 0.25);
+    }
+
+    .puzzle-tile:active:not(.opened) {
+      transform: scale(0.97);
+    }
+
+    .puzzle-tile.opened {
+      transform: perspective(900px) rotateY(95deg) scale(0.85);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Hiệu ứng rung khi chọn sai */
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-6px); }
+      80% { transform: translateX(6px); }
+    }
+
+    .animate-shake {
+      animation: shake 0.4s ease-in-out;
+    }
+
+    /* Hiệu ứng nổi nhẹ cho nút bấm */
+    .btn-3d {
+      transition: all 0.15s ease;
+      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.18);
+    }
+    .btn-3d:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 0 rgba(0, 0, 0, 0.18);
+    }
+    .btn-3d:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 rgba(0, 0, 0, 0.18);
+    }
+
+    /* Hiệu ứng xuất hiện Modal */
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.9) translateY(12px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+
+    .modal-pop {
+      animation: popIn 0.28s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    /* Hiệu ứng phập phồng nhẹ cho huy hiệu hoàn thành */
+    @keyframes floatSoft {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-float {
+      animation: floatSoft 3s ease-in-out infinite;
+    }
+
+    /* Canvas pháo hoa phủ toàn màn hình */
+    #confetti-canvas {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 100;
+    }
+  </style>
+</head>
+<body class="flex flex-col min-h-screen text-slate-800">
+
+  <!-- Canvas bắn pháo hoa chúc mừng -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- THANH TIÊU ĐỀ & ĐIỀU KHIỂN -->
+  <header class="w-full bg-white/90 backdrop-blur-md shadow-md border-b-4 border-teal-400 sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <!-- Tiêu đề -->
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-teal-400 to-emerald-600 flex items-center justify-center text-white shadow-md shrink-0">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-1a2 2 0 10-4 0v1a1 1 0 01-1 1H7a1 1 0 01-1-1v-3a1 1 0 00-1-1H4a2 2 0 110-4h1a1 1 0 001-1V7a1 1 0 011-1h3a1 1 0 001-1V4z"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-2xl font-black tracking-tight bg-gradient-to-r from-teal-700 via-emerald-600 to-teal-700 bg-clip-text text-transparent leading-tight">
+            LẬT MẢNH GHÉP - KHỞI ĐỘNG
+          </h1>
+          <p class="text-xs sm:text-sm font-bold text-slate-500">Khoa học tự nhiên 7 • Hoạt động 1</p>
+        </div>
+      </div>
+
+      <!-- Tiến độ & Điểm số -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <div class="flex items-center gap-2 bg-teal-50 border-2 border-teal-200 px-3 py-1.5 rounded-xl">
+          <span class="text-xs sm:text-sm font-bold text-teal-700">Đã mở:</span>
+          <span id="progress-text" class="text-base sm:text-lg font-black text-teal-800">0/8</span>
+        </div>
+        <div class="flex items-center gap-2 bg-amber-50 border-2 border-amber-300 px-3 py-1.5 rounded-xl">
+          <span class="text-xs sm:text-sm font-bold text-amber-700">Điểm:</span>
+          <span id="score-text" class="text-base sm:text-lg font-black text-amber-600">0</span>
+        </div>
+      </div>
+
+      <!-- Các nút chức năng -->
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Bật / Tắt âm thanh -->
+        <button id="btn-sound" onclick="toggleSound()" title="Bật/Tắt âm thanh"
+          class="btn-3d flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-800 font-bold text-sm">
+          <span id="sound-icon">🔊</span>
+          <span class="hidden md:inline" id="sound-label">Âm thanh</span>
+        </button>
+
+        <!-- Toàn màn hình -->
+        <button id="btn-fullscreen" onclick="toggleFullscreen()" title="Chế độ toàn màn hình"
+          class="btn-3d flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-100 hover:bg-indigo-200 text-indigo-800 font-bold text-sm">
+          <span>⛶</span>
+          <span class="hidden lg:inline">Toàn màn hình</span>
+        </button>
+
+        <!-- Mở bức tranh bí mật -->
+        <button id="btn-reveal-all" onclick="revealAllTiles()"
+          class="btn-3d flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 text-white font-extrabold text-sm">
+          <span>✨</span>
+          <span>Mở bức tranh bí mật</span>
+        </button>
+
+        <!-- Chơi lại -->
+        <button id="btn-reset" onclick="resetGame()"
+          class="btn-3d flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-extrabold text-sm">
+          <span>🔄</span>
+          <span>Chơi lại</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- KHU VỰC TRÒ CHƠI CHÍNH -->
+  <main class="flex-1 flex flex-col items-center justify-center p-3 sm:p-6 w-full max-w-6xl mx-auto">
+
+    <!-- Thông báo hướng dẫn nhanh -->
+    <div id="status-banner" class="mb-4 text-center px-4 py-2 rounded-2xl bg-white/80 backdrop-blur border-2 border-emerald-200 shadow-sm">
+      <p class="text-sm sm:text-base font-bold text-emerald-800">
+        👉 Chọn một mảnh ghép bất kỳ từ <span class="text-orange-600 font-black">1 đến 8</span> để trả lời câu hỏi và khám phá chủ đề bài học hôm nay!
+      </p>
+    </div>
+
+    <!-- KHUNG BẢNG TRÒ CHƠI (Tỷ lệ 16:9 chuẩn trình chiếu) -->
+    <div class="relative w-full aspect-[4/3] sm:aspect-[16/9] max-h-[72vh] rounded-3xl overflow-hidden shadow-2xl border-4 border-white bg-sky-100">
+
+      <!-- LỚP 1: BỨC TRANH BÍ MẬT (SVG VẼ SẴN SẮC NÉT) -->
+      <div class="absolute inset-0 w-full h-full">
+        <svg viewBox="0 0 1200 675" preserveAspectRatio="xMidYMid slice" class="w-full h-full">
+          <defs>
+            <!-- Nền bầu trời -->
+            <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#38bdf8"/>
+              <stop offset="55%" stop-color="#bae6fd"/>
+              <stop offset="100%" stop-color="#e0f2fe"/>
+            </linearGradient>
+            <!-- Nền mặt trời -->
+            <radialGradient id="sunGrad" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#fef08a"/>
+              <stop offset="60%" stop-color="#facc15"/>
+              <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+            </radialGradient>
+            <!-- Nền đồi cỏ -->
+            <linearGradient id="hillGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#4ade80"/>
+              <stop offset="100%" stop-color="#16a34a"/>
+            </linearGradient>
+            <!-- Nền mặt đất (lớp đất cho giun) -->
+            <linearGradient id="soilGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#92400e"/>
+              <stop offset="100%" stop-color="#451a03"/>
+            </linearGradient>
+            <!-- Nền hồ nước -->
+            <linearGradient id="waterGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#0ea5e9"/>
+              <stop offset="100%" stop-color="#0369a1"/>
+            </linearGradient>
+            <!-- Bóng đổ chữ -->
+            <filter id="softShadow" x="-10%" y="-10%" width="120%" height="120%">
+              <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0f172a" flood-opacity="0.28"/>
+            </filter>
+          </defs>
+
+          <!-- Bầu trời -->
+          <rect width="1200" height="675" fill="url(#skyGrad)"/>
+
+          <!-- Mặt trời tỏa nắng -->
+          <circle cx="1050" cy="105" r="95" fill="url(#sunGrad)"/>
+          <circle cx="1050" cy="105" r="46" fill="#fde047"/>
+
+          <!-- Mây trắng bồng bềnh -->
+          <g fill="#ffffff" opacity="0.9">
+            <ellipse cx="220" cy="95" rx="65" ry="26"/>
+            <ellipse cx="265" cy="82" rx="45" ry="28"/>
+            <ellipse cx="180" cy="98" rx="40" ry="20"/>
+
+            <ellipse cx="760" cy="80" rx="58" ry="22"/>
+            <ellipse cx="805" cy="70" rx="42" ry="24"/>
+          </g>
+
+          <!-- Đồi cỏ xanh phía xa -->
+          <path d="M0,420 Q280,310 620,400 T1200,380 L1200,675 L0,675 Z" fill="#86efac"/>
+          <path d="M0,450 Q350,360 720,440 T1200,420 L1200,675 L0,675 Z" fill="url(#hillGrad)"/>
+
+          <!-- Lớp đất cắt ngang bên trái (môi trường sống của giun đất) -->
+          <path d="M0,535 Q360,510 680,555 L680,675 L0,675 Z" fill="url(#soilGrad)"/>
+          <path d="M0,535 Q360,510 680,555" stroke="#65a30d" stroke-width="10" fill="none"/>
+
+          <!-- Hồ nước xanh trong bên phải (môi trường sống của cá) -->
+          <path d="M640,490 Q920,460 1200,495 L1200,675 L640,675 Z" fill="url(#waterGrad)"/>
+          <path d="M660,515 Q740,505 820,518 T980,515 T1150,518" stroke="#7dd3fc" stroke-width="4" fill="none" opacity="0.7"/>
+          <path d="M700,555 Q790,545 880,558 T1080,555" stroke="#bae6fd" stroke-width="3" fill="none" opacity="0.5"/>
+
+          <!-- 1. CÂY XANH & KHÍ KHỔNG (BÊN TRÁI) -->
+          <g id="tree-group">
+            <!-- Thân cây -->
+            <path d="M165,495 Q175,380 160,290 L215,290 Q200,380 218,495 Z" fill="#78350f"/>
+            <path d="M180,350 L125,295" stroke="#78350f" stroke-width="16" stroke-linecap="round"/>
+            <path d="M195,335 L255,280" stroke="#78350f" stroke-width="14" stroke-linecap="round"/>
+            <!-- Tán lá xanh rậm -->
+            <circle cx="190" cy="225" r="88" fill="#15803d"/>
+            <circle cx="120" cy="260" r="65" fill="#16a34a"/>
+            <circle cx="265" cy="255" r="68" fill="#16a34a"/>
+            <circle cx="190" cy="185" r="62" fill="#22c55e"/>
+            <circle cx="145" cy="225" r="45" fill="#4ade80" opacity="0.7"/>
+
+            <!-- Mũi tên trao đổi khí O2 và CO2 quanh tán lá -->
+            <g filter="url(#softShadow)">
+              <!-- Khí O2 bay ra -->
+              <rect x="285" y="145" width="74" height="36" rx="18" fill="#0ea5e9"/>
+              <text x="322" y="170" text-anchor="middle" fill="#ffffff" font-size="22" font-weight="900">O₂ ↑</text>
+              <!-- Khí CO2 đi vào -->
+              <rect x="28" y="160" width="84" height="36" rx="18" fill="#f97316"/>
+              <text x="70" y="185" text-anchor="middle" fill="#ffffff" font-size="21" font-weight="900">CO₂ →</text>
+            </g>
+
+            <!-- Nhãn Khí khổng -->
+            <g transform="translate(80, 445)">
+              <rect x="0" y="0" width="195" height="36" rx="18" fill="#ffffff" opacity="0.92"/>
+              <text x="97" y="24" text-anchor="middle" fill="#15803d" font-size="18" font-weight="900">🍃 Lá cây (Khí khổng)</text>
+            </g>
+          </g>
+
+          <!-- 2. CHÚ GIUN ĐẤT TRÊN ĐẤT ẨM (DƯỚI TRÁI) -->
+          <g id="worm-group" transform="translate(360, 565)">
+            <!-- Thân giun uốn lượn -->
+            <path d="M10,35 Q45,5 85,32 T165,28 T230,38" stroke="#f472b6" stroke-width="20" stroke-linecap="round" fill="none"/>
+            <path d="M10,35 Q45,5 85,32 T165,28 T230,38" stroke="#fbcfe8" stroke-width="6" stroke-linecap="round" fill="none" stroke-dasharray="10 14"/>
+            <!-- Mắt nhỏ dễ thương -->
+            <circle cx="228" cy="34" r="3.5" fill="#1e293b"/>
+            <!-- Hạt khí O2 thấm qua da -->
+            <text x="115" y="-2" text-anchor="middle" fill="#fef08a" font-size="17" font-weight="900">O₂ ⇄ CO₂ (Qua da)</text>
+            <g transform="translate(35, 58)">
+              <rect x="0" y="0" width="165" height="32" rx="16" fill="#ffffff" opacity="0.92"/>
+              <text x="82" y="22" text-anchor="middle" fill="#92400e" font-size="17" font-weight="900">🪱 Giun đất (Da)</text>
+            </g>
+          </g>
+
+          <!-- 3. CHÚ CÁ BƠI DƯỚI NƯỚC (DƯỚI PHẢI) -->
+          <g id="fish-group" transform="translate(820, 545)">
+            <!-- Đuôi cá -->
+            <polygon points="150,35 200,5 192,65" fill="#fb923c"/>
+            <!-- Thân cá -->
+            <ellipse cx="95" cy="35" rx="70" ry="34" fill="#f97316"/>
+            <!-- Vây lưng & bụng -->
+            <path d="M75,3 Q105,-20 125,8 Z" fill="#fdba74"/>
+            <path d="M85,66 Q105,84 122,64 Z" fill="#fdba74"/>
+            <!-- Khe mang -->
+            <path d="M62,16 Q74,35 62,54" stroke="#7c2d12" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+            <path d="M72,20 Q82,35 72,50" stroke="#7c2d12" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+            <!-- Mắt cá -->
+            <circle cx="44" cy="28" r="7" fill="#ffffff"/>
+            <circle cx="42" cy="28" r="3.5" fill="#0f172a"/>
+            <!-- Bong bóng khí -->
+            <circle cx="10" cy="18" r="7" fill="#e0f2fe" opacity="0.85"/>
+            <circle cx="-4" cy="-2" r="10" fill="#e0f2fe" opacity="0.75"/>
+            <circle cx="14" cy="-22" r="6" fill="#e0f2fe" opacity="0.7"/>
+            <!-- Nhãn Cá (Mang) -->
+            <g transform="translate(22, 78)">
+              <rect x="0" y="0" width="155" height="32" rx="16" fill="#ffffff" opacity="0.92"/>
+              <text x="77" y="22" text-anchor="middle" fill="#0369a1" font-size="17" font-weight="900">🐟 Cá (Mang)</text>
+            </g>
+          </g>
+
+          <!-- 4. CHIM BAY & THÚ TRÊN CẠN (PHỔI - BÊN PHẢI) -->
+          <g id="bird-group" transform="translate(860, 175)">
+            <!-- Chú chim xanh dễ thương -->
+            <ellipse cx="70" cy="45" rx="34" ry="22" fill="#3b82f6"/>
+            <circle cx="40" cy="32" r="18" fill="#2563eb"/>
+            <polygon points="22,30 4,36 22,42" fill="#facc15"/>
+            <circle cx="35" cy="28" r="4" fill="#ffffff"/>
+            <circle cx="34" cy="28" r="2" fill="#0f172a"/>
+            <!-- Cánh chim -->
+            <path d="M55,35 Q85,-12 115,28 Q85,48 55,35 Z" fill="#60a5fa"/>
+            <!-- Đuôi chim -->
+            <polygon points="98,42 128,32 122,55" fill="#1d4ed8"/>
+            <!-- Nhãn Chim/Thú (Phổi) -->
+            <g transform="translate(-15, 76)">
+              <rect x="0" y="0" width="190" height="34" rx="17" fill="#ffffff" opacity="0.92"/>
+              <text x="95" y="23" text-anchor="middle" fill="#1d4ed8" font-size="17" font-weight="900">🐦 Chim, thú (Phổi)</text>
+            </g>
+          </g>
+
+          <!-- BIỂU NGỮ TRUNG TÂM NỔI BẬT: BÀI 28: TRAO ĐỔI KHÍ Ở SINH VẬT -->
+          <g transform="translate(600, 335)" filter="url(#softShadow)">
+            <rect x="-335" y="-72" width="670" height="144" rx="32" fill="#ffffff" opacity="0.96" stroke="#10b981" stroke-width="7"/>
+            <rect x="-323" y="-60" width="646" height="120" rx="24" fill="none" stroke="#a7f3d0" stroke-width="3" stroke-dasharray="10 6"/>
+            <text x="0" y="-14" text-anchor="middle" fill="#059669" font-size="32" font-weight="900" letter-spacing="1.5">
+              BÀI 28
+            </text>
+            <text x="0" y="36" text-anchor="middle" fill="#0f172a" font-size="38" font-weight="900" letter-spacing="0.5">
+              TRAO ĐỔI KHÍ Ở SINH VẬT
+            </text>
+          </g>
+        </svg>
+      </div>
+
+      <!-- LỚP 2: LƯỚI 8 MẢNH GHÉP CHE PHỦ (4 CỘT x 2 HÀNG) -->
+      <div id="puzzle-grid" class="absolute inset-0 grid grid-cols-2 sm:grid-cols-4 grid-rows-4 sm:grid-rows-2 gap-1.5 sm:gap-2 p-1.5 sm:p-2 bg-white/30 backdrop-blur-[1px] z-10">
+        <!-- Các mảnh ghép sẽ được tạo bằng JavaScript -->
+      </div>
+
+    </div>
+
+    <!-- Thanh chúc mừng khi mở hết bức tranh (Ẩn mặc định) -->
+    <div id="victory-banner" class="hidden mt-5 w-full max-w-3xl bg-gradient-to-r from-emerald-500 via-teal-500 to-cyan-500 text-white rounded-3xl p-5 shadow-xl text-center animate-float border-4 border-white">
+      <div class="text-2xl sm:text-3xl font-black mb-1">🎉 CHÚC MỪNG CÁC EM ĐÃ MỞ KHÓA BỨC TRANH BÍ MẬT! 🎉</div>
+      <p class="text-base sm:text-lg font-bold text-emerald-50">
+        Chào mừng các em đến với <span class="underline decoration-amber-300 decoration-4 font-black text-amber-200">BÀI 28: TRAO ĐỔI KHÍ Ở SINH VẬT</span>!
+      </p>
+    </div>
+
+  </main>
+
+  <!-- MODAL HIỂN THỊ CÂU HỎI -->
+  <div id="question-modal" class="fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-50 hidden items-center justify-center p-3 sm:p-6">
+    <div class="modal-pop bg-white w-full max-w-3xl rounded-3xl shadow-2xl border-4 border-teal-400 overflow-hidden flex flex-col max-h-[92vh]">
+
+      <!-- Header của Modal -->
+      <div class="bg-gradient-to-r from-teal-500 to-emerald-600 px-5 py-4 flex items-center justify-between text-white">
+        <div class="flex items-center gap-3">
+          <span id="modal-tile-badge" class="px-3.5 py-1 rounded-full bg-white/20 font-black text-lg tracking-wide">
+            MẢNH GHÉP SỐ 1
+          </span>
+        </div>
+
+        <!-- Đồng hồ đếm ngược 20s -->
+        <div class="flex items-center gap-2">
+          <div id="timer-box" class="flex items-center gap-1.5 bg-white text-teal-800 px-3.5 py-1 rounded-full font-black text-lg shadow">
+            <span>⏱️</span>
+            <span id="timer-seconds">20</span>s
+          </div>
+          <button id="btn-pause-timer" onclick="toggleTimerPause()" title="Tạm dừng / Tiếp tục đồng hồ"
+            class="px-3 py-1.5 rounded-full bg-white/20 hover:bg-white/30 font-bold text-sm transition">
+            ⏸️ Dừng
+          </button>
+          <button onclick="closeModal()" title="Đóng câu hỏi"
+            class="w-9 h-9 rounded-full bg-white/20 hover:bg-rose-500 flex items-center justify-center font-black text-lg transition">
+            ✕
+          </button>
+        </div>
+      </div>
+
+      <!-- Thanh tiến trình thời gian -->
+      <div class="w-full h-2.5 bg-slate-200">
+        <div id="timer-bar" class="h-full bg-gradient-to-r from-emerald-400 via-amber-400 to-rose-500 transition-all duration-1000 ease-linear" style="width: 100%;"></div>
+      </div>
+
+      <!-- Nội dung câu hỏi & Đáp án -->
+      <div class="p-5 sm:p-7 overflow-y-auto flex-1">
+        <!-- Cảnh báo hết giờ (nhưng vẫn cho chọn) -->
+        <div id="timeout-notice" class="hidden mb-3 px-4 py-2 rounded-xl bg-amber-100 border border-amber-300 text-amber-800 font-bold text-sm text-center">
+          ⏰ Đã hết 20 giây! Giáo viên vẫn có thể gọi học sinh khác tiếp tục chọn đáp án.
+        </div>
+
+        <!-- Câu hỏi -->
+        <h2 id="modal-question-text" class="text-xl sm:text-2xl font-extrabold text-slate-800 leading-snug mb-6">
+          Nội dung câu hỏi sẽ hiển thị ở đây...
+        </h2>
+
+        <!-- 4 Nút đáp án A, B, C, D -->
+        <div id="options-container" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <!-- Tạo tự động bằng JS -->
+        </div>
+
+        <!-- Khung giải thích khi trả lời đúng -->
+        <div id="explanation-box" class="hidden mt-6 p-4 sm:p-5 rounded-2xl bg-emerald-50 border-2 border-emerald-300">
+          <div class="flex items-start gap-3">
+            <span class="text-2xl">💡</span>
+            <div>
+              <h3 class="font-black text-emerald-800 text-base sm:text-lg mb-1">Chính xác! Giải thích nhanh:</h3>
+              <p id="explanation-text" class="text-slate-700 font-semibold text-sm sm:text-base leading-relaxed"></p>
+            </div>
+          </div>
+          <div class="mt-4 flex justify-end">
+            <button onclick="confirmFlipTile()"
+              class="btn-3d px-6 py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-black text-base sm:text-lg flex items-center gap-2">
+              <span>✨ Lật mảnh ghép!</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. DỮ LIỆU 8 CÂU HỎI (4 CÂU GỐC CỦA GIÁO VIÊN + 4 CÂU MỞ RỘNG)
+    // =========================================================================
+    const QUESTIONS = [
+      {
+        id: 1,
+        icon: "💨",
+        colorClass: "from-sky-400 to-blue-600",
+        question: "Không ăn, uống vẫn sống được vài ngày, nhưng thiếu tôi vài phút là tiêu tan. Tôi là ai?",
+        options: [
+          "Nước",
+          "Khí Oxygen (Không khí)",
+          "Khí Carbon dioxide",
+          "Ánh sáng mặt trời"
+        ],
+        correctIndex: 1,
+        explanation: "Sinh vật cần khí Oxygen để thực hiện hô hấp tế bào tạo năng lượng duy trì sự sống."
+      },
+      {
+        id: 2,
+        icon: "🪱",
+        colorClass: "from-amber-400 to-orange-500",
+        question: "Thân mềm như sợi dây, mưa xuống bò lên mặt đất ngay. Tôi là ai? Thở bằng gì?",
+        options: [
+          "Rắn – thở bằng phổi",
+          "Lươn – thở bằng mang",
+          "Giun đất – thở qua da",
+          "Sâu bướm – thở bằng ống khí"
+        ],
+        correctIndex: 2,
+        explanation: "Giun đất trao đổi khí qua lớp da ẩm. Khi mưa nước ngập làm đất thiếu khí Oxygen nên giun bò lên mặt đất."
+      },
+      {
+        id: 3,
+        icon: "🐟",
+        colorClass: "from-cyan-400 to-teal-600",
+        question: "Sống dưới nước chẳng cần phổi, há miệng, thở hoài vẫn khỏe giỏi. Tôi là ai và thở bằng gì?",
+        options: [
+          "Cá voi – thở bằng mang",
+          "Cá – thở bằng mang",
+          "Ếch – thở bằng da",
+          "Tôm – thở bằng phổi"
+        ],
+        correctIndex: 1,
+        explanation: "Các loài cá sống dưới nước trao đổi khí hòa tan trong nước nhờ cơ quan là mang."
+      },
+      {
+        id: 4,
+        icon: "🍃",
+        colorClass: "from-emerald-400 to-green-600",
+        question: "Cây xanh chẳng có phổi, thở qua lỗ nhỏ li ti — đố ai biết tên bộ phận này?",
+        options: [
+          "Rễ cây",
+          "Mạch gỗ",
+          "Khí khổng",
+          "Diệp lục"
+        ],
+        correctIndex: 2,
+        explanation: "Thực vật trao đổi khí với môi trường chủ yếu qua các khí khổng phân bố nhiều ở lá cây."
+      },
+      {
+        id: 5,
+        icon: "🦗",
+        colorClass: "from-lime-400 to-emerald-600",
+        question: "Các loài côn trùng như châu chấu, cào cào trao đổi khí với môi trường nhờ cơ quan nào?",
+        options: [
+          "Phổi",
+          "Mang",
+          "Da",
+          "Hệ thống ống khí"
+        ],
+        correctIndex: 3,
+        explanation: "Côn trùng trao đổi khí qua hệ thống ống khí phân nhánh trực tiếp đến từng tế bào."
+      },
+      {
+        id: 6,
+        icon: "☀️",
+        colorClass: "from-yellow-400 to-amber-500",
+        question: "Vào ban ngày có ánh sáng, cây xanh thực hiện quang hợp sẽ lấy vào và thải ra khí gì?",
+        options: [
+          "Lấy vào khí Oxygen, thải ra khí Carbon dioxide",
+          "Lấy vào khí Carbon dioxide, thải ra khí Oxygen",
+          "Lấy vào khí Nitrogen, thải ra khí Oxygen",
+          "Chỉ thải ra hơi nước, không trao đổi khí"
+        ],
+        correctIndex: 1,
+        explanation: "Quá trình quang hợp ở thực vật sử dụng khí Carbon dioxide (CO₂) và giải phóng khí Oxygen (O₂)."
+      },
+      {
+        id: 7,
+        icon: "🫁",
+        colorClass: "from-rose-400 to-pink-600",
+        question: "Các loài động vật có xương sống trên cạn như chim, thú và con người trao đổi khí chủ yếu bằng cơ quan nào?",
+        options: [
+          "Phổi",
+          "Mang",
+          "Da",
+          "Khí khổng"
+        ],
+        correctIndex: 0,
+        explanation: "Bò sát, chim, thú và con người hô hấp chủ yếu qua phổi."
+      },
+      {
+        id: 8,
+        icon: "🌙",
+        colorClass: "from-indigo-400 to-violet-600",
+        question: "Tại sao ban đêm chúng ta KHÔNG nên để nhiều cây xanh trong phòng ngủ đóng kín cửa?",
+        options: [
+          "Vì ban đêm cây tỏa nhiệt rất lớn",
+          "Vì ban đêm cây chỉ hô hấp, lấy khí Oxygen và thải khí Carbon dioxide",
+          "Vì ban đêm cây quang hợp mạnh gây chói mắt",
+          "Vì ban đêm cây hút hết hơi nước trong phòng"
+        ],
+        correctIndex: 1,
+        explanation: "Ban đêm không có ánh sáng, cây ngừng quang hợp và chỉ hô hấp hút O₂, thải CO₂, dễ gây ngạt thở trong phòng kín."
+      }
+    ];
+
+    // =========================================================================
+    // 2. TRẠNG THÁI TRÒ CHƠI
+    // =========================================================================
+    let openedTiles = new Set();
+    let score = 0;
+    let currentQuestionIndex = null;
+    let isQuestionSolved = false;
+    let soundEnabled = true;
+
+    // Trạng thái đồng hồ đếm ngược
+    const INITIAL_TIME = 20;
+    let timeLeft = INITIAL_TIME;
+    let timerInterval = null;
+    let isTimerPaused = false;
+
+    // =========================================================================
+    // 3. ÂM THANH BẰNG WEB AUDIO API (KHÔNG CẦN FILE MP3 NGOÀI)
+    // =========================================================================
+    let audioCtx = null;
+    function getAudioContext() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) audioCtx = new AudioContextClass();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    function playTone(freq, duration, type = 'sine', volume = 0.15, delay = 0) {
+      if (!soundEnabled) return;
+      try {
+        const ctx = getAudioContext();
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, ctx.currentTime + delay);
+        gain.gain.setValueAtTime(volume, ctx.currentTime + delay);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + delay);
+        osc.stop(ctx.currentTime + delay + duration);
+      } catch (e) {
+        // Bỏ qua lỗi nếu trình duyệt chặn audio tự động
+      }
+    }
+
+    function playSoundClick() {
+      playTone(520, 0.08, 'sine', 0.12);
+    }
+
+    function playSoundCorrect() {
+      // Giai điệu vui tai C5 - E5 - G5 - C6
+      playTone(523.25, 0.14, 'triangle', 0.18, 0);
+      playTone(659.25, 0.14, 'triangle', 0.18, 0.1);
+      playTone(783.99, 0.16, 'triangle', 0.18, 0.2);
+      playTone(1046.5, 0.35, 'triangle', 0.2, 0.32);
+    }
+
+    function playSoundWrong() {
+      // Âm thanh báo sai nhẹ nhàng
+      playTone(220, 0.18, 'sawtooth', 0.12, 0);
+      playTone(175, 0.25, 'sawtooth', 0.12, 0.14);
+    }
+
+    function playSoundTimeout() {
+      playTone(440, 0.15, 'sine', 0.12, 0);
+      playTone(349.23, 0.25, 'sine', 0.12, 0.16);
+    }
+
+    function playSoundVictory() {
+      const notes = [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5];
+      const delays = [0, 0.12, 0.24, 0.36, 0.52, 0.65];
+      notes.forEach((n, i) => playTone(n, 0.28, 'triangle', 0.2, delays[i]));
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      document.getElementById('sound-icon').textContent = soundEnabled ? '🔊' : '🔇';
+      document.getElementById('sound-label').textContent = soundEnabled ? 'Âm thanh' : 'Đã tắt';
+      if (soundEnabled) playSoundClick();
+    }
+
+    // =========================================================================
+    // 4. HIỆU ỨNG PHÁO HOA (CONFETTI CANVAS)
+    // =========================================================================
+    const confettiCanvas = document.getElementById('confetti-canvas');
+    const confettiCtx = confettiCanvas.getContext('2d');
+    let confettiParticles = [];
+    let confettiAnimId = null;
+
+    function resizeConfettiCanvas() {
+      confettiCanvas.width = window.innerWidth;
+      confettiCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeConfettiCanvas);
+    resizeConfettiCanvas();
+
+    function launchConfetti(count = 90) {
+      const colors = ['#10b981', '#0ea5e9', '#f59e0b', '#f43f5e', '#8b5cf6', '#facc15'];
+      for (let i = 0; i < count; i++) {
+        confettiParticles.push({
+          x: window.innerWidth * (0.2 + Math.random() * 0.6),
+          y: window.innerHeight * 0.35,
+          vx: (Math.random() - 0.5) * 14,
+          vy: (Math.random() - 0.9) * 14 - 2,
+          size: Math.random() * 9 + 5,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          rotation: Math.random() * 360,
+          vRot: (Math.random() - 0.5) * 12,
+          alpha: 1
+        });
+      }
+      if (!confettiAnimId) animateConfetti();
+    }
+
+    function animateConfetti() {
+      confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      confettiParticles.forEach(p => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.32; // trọng lực
+        p.rotation += p.vRot;
+        p.alpha -= 0.008;
+
+        confettiCtx.save();
+        confettiCtx.globalAlpha = Math.max(0, p.alpha);
+        confettiCtx.translate(p.x, p.y);
+        confettiCtx.rotate((p.rotation * Math.PI) / 180);
+        confettiCtx.fillStyle = p.color;
+        confettiCtx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+        confettiCtx.restore();
+      });
+
+      confettiParticles = confettiParticles.filter(p => p.alpha > 0 && p.y < confettiCanvas.height + 30);
+      if (confettiParticles.length > 0) {
+        confettiAnimId = requestAnimationFrame(animateConfetti);
+      } else {
+        confettiAnimId = null;
+        confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      }
+    }
+
+    // =========================================================================
+    // 5. KHỞI TẠO LƯỚI 8 MẢNH GHÉP
+    // =========================================================================
+    function renderPuzzleGrid() {
+      const grid = document.getElementById('puzzle-grid');
+      grid.innerHTML = '';
+
+      QUESTIONS.forEach((q, idx) => {
+        const isOpened = openedTiles.has(idx);
+        const tile = document.createElement('button');
+        tile.id = `tile-${idx}`;
+        tile.type = 'button';
+        tile.onclick = () => openQuestionModal(idx);
+        tile.className = `puzzle-tile relative w-full h-full rounded-2xl bg-gradient-to-br ${q.colorClass} text-white shadow-lg border-2 border-white/60 flex flex-col items-center justify-center p-2 ${isOpened ? 'opened' : ''}`;
+
+        tile.innerHTML = `
+          <div class="absolute top-2 left-2.5 text-xl sm:text-2xl opacity-85 drop-shadow">${q.icon}</div>
+          <div class="w-12 h-12 sm:w-16 sm:h-16 rounded-full bg-white/25 backdrop-blur-sm border-2 border-white/60 flex items-center justify-center shadow-inner mb-1">
+            <span class="text-2xl sm:text-4xl font-black drop-shadow">${q.id}</span>
+          </div>
+          <span class="text-xs sm:text-sm font-extrabold uppercase tracking-wider bg-black/15 px-3 py-0.5 rounded-full">
+            Mảnh ghép ${q.id}
+          </span>
+        `;
+        grid.appendChild(tile);
+      });
+
+      updateHeaderStats();
+    }
+
+    function updateHeaderStats() {
+      document.getElementById('progress-text').textContent = `${openedTiles.size}/${QUESTIONS.length}`;
+      document.getElementById('score-text').textContent = score;
+    }
+
+    // =========================================================================
+    // 6. XỬ LÝ MODAL CÂU HỎI & ĐỒNG HỒ ĐẾM NGƯỢC
+    // =========================================================================
+    function openQuestionModal(idx) {
+      if (openedTiles.has(idx)) return;
+      playSoundClick();
+
+      currentQuestionIndex = idx;
+      isQuestionSolved = false;
+      const q = QUESTIONS[idx];
+
+      document.getElementById('modal-tile-badge').textContent = `${q.icon} MẢNH GHÉP SỐ ${q.id}`;
+      document.getElementById('modal-question-text').textContent = q.question;
+      document.getElementById('explanation-box').classList.add('hidden');
+      document.getElementById('timeout-notice').classList.add('hidden');
+
+      // Tạo 4 nút đáp án A, B, C, D
+      const optionsContainer = document.getElementById('options-container');
+      optionsContainer.innerHTML = '';
+      const labels = ['A', 'B', 'C', 'D'];
+
+      q.options.forEach((optText, optIdx) => {
+        const btn = document.createElement('button');
+        btn.id = `opt-btn-${optIdx}`;
+        btn.type = 'button';
+        btn.onclick = () => handleSelectOption(optIdx);
+        btn.className = 'btn-3d w-full text-left p-4 rounded-2xl border-2 border-slate-200 bg-slate-50 hover:bg-teal-50 hover:border-teal-400 transition flex items-center gap-3.5 group';
+        btn.innerHTML = `
+          <span class="w-10 h-10 shrink-0 rounded-xl bg-teal-600 group-hover:bg-teal-700 text-white font-black text-lg flex items-center justify-center shadow">
+            ${labels[optIdx]}
+          </span>
+          <span class="text-base sm:text-lg font-bold text-slate-800 leading-snug">${optText}</span>
+        `;
+        optionsContainer.appendChild(btn);
+      });
+
+      // Hiển thị Modal
+      const modal = document.getElementById('question-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      // Bắt đầu đếm ngược 20s
+      startTimer();
+    }
+
+    function startTimer() {
+      stopTimer();
+      timeLeft = INITIAL_TIME;
+      isTimerPaused = false;
+      updateTimerUI();
+      document.getElementById('btn-pause-timer').textContent = '⏸️ Dừng';
+
+      timerInterval = setInterval(() => {
+        if (isTimerPaused || isQuestionSolved) return;
+        timeLeft--;
+        updateTimerUI();
+
+        if (timeLeft <= 0) {
+          stopTimer();
+          playSoundTimeout();
+          document.getElementById('timeout-notice').classList.remove('hidden');
+        }
+      }, 1000);
+    }
+
+    function stopTimer() {
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+    }
+
+    function toggleTimerPause() {
+      if (isQuestionSolved || timeLeft <= 0) return;
+      isTimerPaused = !isTimerPaused;
+      document.getElementById('btn-pause-timer').textContent = isTimerPaused ? '▶️ Tiếp' : '⏸️ Dừng';
+      playSoundClick();
+    }
+
+    function updateTimerUI() {
+      document.getElementById('timer-seconds').textContent = timeLeft;
+      const percent = Math.max(0, (timeLeft / INITIAL_TIME) * 100);
+      document.getElementById('timer-bar').style.width = `${percent}%`;
+
+      const timerBox = document.getElementById('timer-box');
+      if (timeLeft <= 5) {
+        timerBox.classList.remove('text-teal-800');
+        timerBox.classList.add('text-rose-600');
+      } else {
+        timerBox.classList.remove('text-rose-600');
+        timerBox.classList.add('text-teal-800');
+      }
+    }
+
+    function handleSelectOption(optIdx) {
+      if (isQuestionSolved) return;
+      const q = QUESTIONS[currentQuestionIndex];
+      const btn = document.getElementById(`opt-btn-${optIdx}`);
+
+      if (optIdx === q.correctIndex) {
+        // TRẢ LỜI ĐÚNG
+        isQuestionSolved = true;
+        stopTimer();
+        playSoundCorrect();
+        launchConfetti(70);
+
+        btn.className = 'w-full text-left p-4 rounded-2xl border-2 border-emerald-500 bg-emerald-100 transition flex items-center gap-3.5 shadow-md';
+        btn.querySelector('span:first-child').className = 'w-10 h-10 shrink-0 rounded-xl bg-emerald-600 text-white font-black text-lg flex items-center justify-center shadow';
+
+        // Khóa các nút còn lại
+        q.options.forEach((_, i) => {
+          const otherBtn = document.getElementById(`opt-btn-${i}`);
+          if (otherBtn) otherBtn.disabled = true;
+        });
+
+        // Cộng điểm & hiện giải thích
+        score += 100;
+        updateHeaderStats();
+        document.getElementById('explanation-text').textContent = q.explanation;
+        document.getElementById('explanation-box').classList.remove('hidden');
+      } else {
+        // TRẢ LỜI SAI
+        playSoundWrong();
+        btn.disabled = true;
+        btn.className = 'animate-shake w-full text-left p-4 rounded-2xl border-2 border-rose-400 bg-rose-100 opacity-80 flex items-center gap-3.5 cursor-not-allowed';
+        btn.querySelector('span:first-child').className = 'w-10 h-10 shrink-0 rounded-xl bg-rose-500 text-white font-black text-lg flex items-center justify-center';
+      }
+    }
+
+    function confirmFlipTile() {
+      playSoundClick();
+      if (currentQuestionIndex !== null) {
+        openedTiles.add(currentQuestionIndex);
+        const tileEl = document.getElementById(`tile-${currentQuestionIndex}`);
+        if (tileEl) tileEl.classList.add('opened');
+        updateHeaderStats();
+      }
+      closeModal();
+      checkVictory();
+    }
+
+    function closeModal() {
+      stopTimer();
+      const modal = document.getElementById('question-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      currentQuestionIndex = null;
+    }
+
+    // =========================================================================
+    // 7. MỞ TOÀN BỘ BỨC TRANH, CHIẾN THẮNG, CHƠI LẠI & TOÀN MÀN HÌNH
+    // =========================================================================
+    function checkVictory() {
+      if (openedTiles.size === QUESTIONS.length) {
+        showVictoryCelebration();
+      }
+    }
+
+    function showVictoryCelebration() {
+      playSoundVictory();
+      launchConfetti(140);
+      setTimeout(() => launchConfetti(100), 450);
+      document.getElementById('victory-banner').classList.remove('hidden');
+      document.getElementById('status-banner').classList.add('hidden');
+    }
+
+    function revealAllTiles() {
+      QUESTIONS.forEach((_, idx) => {
+        openedTiles.add(idx);
+        const tileEl = document.getElementById(`tile-${idx}`);
+        if (tileEl) tileEl.classList.add('opened');
+      });
+      updateHeaderStats();
+      showVictoryCelebration();
+    }
+
+    function resetGame() {
+      playSoundClick();
+      closeModal();
+      openedTiles.clear();
+      score = 0;
+      document.getElementById('victory-banner').classList.add('hidden');
+      document.getElementById('status-banner').classList.remove('hidden');
+      renderPuzzleGrid();
+    }
+
+    function toggleFullscreen() {
+      playSoundClick();
+      try {
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen();
+        } else {
+          document.exitFullscreen();
+        }
+      } catch (e) {
+        // Trình duyệt hoặc iframe không hỗ trợ fullscreen
+      }
+    }
+
+    // Khởi chạy trò chơi khi tải trang xong
+    window.onload = function () {
+      renderPuzzleGrid();
+    };
+  </script>
+</body>
+</html>
